@@ -37,4 +37,38 @@ class Car {
   final String imageUrl;
   final bool isAvailable;
   final List<String> features;
+
+  Car copyWith({
+    String? id,
+    String? name,
+    String? brand,
+    CarCategory? category,
+    String? location,
+    int? pricePerDay,
+    double? rating,
+    int? reviewCount,
+    int? seats,
+    String? transmission,
+    String? fuelType,
+    String? imageUrl,
+    bool? isAvailable,
+    List<String>? features,
+  }) {
+    return Car(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      brand: brand ?? this.brand,
+      category: category ?? this.category,
+      location: location ?? this.location,
+      pricePerDay: pricePerDay ?? this.pricePerDay,
+      rating: rating ?? this.rating,
+      reviewCount: reviewCount ?? this.reviewCount,
+      seats: seats ?? this.seats,
+      transmission: transmission ?? this.transmission,
+      fuelType: fuelType ?? this.fuelType,
+      imageUrl: imageUrl ?? this.imageUrl,
+      isAvailable: isAvailable ?? this.isAvailable,
+      features: features ?? this.features,
+    );
+  }
 }

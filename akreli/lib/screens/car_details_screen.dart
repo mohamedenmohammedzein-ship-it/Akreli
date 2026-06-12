@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/booking.dart';
 import '../models/car.dart';
+import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
+import '../services/payment_service.dart';
 
 class CarDetailsScreen extends StatefulWidget {
   const CarDetailsScreen({super.key, required this.car});
@@ -18,10 +20,12 @@ class CarDetailsScreen extends StatefulWidget {
 class _CarDetailsScreenState extends State<CarDetailsScreen> {
   DateTime _pickupDate = DateTime.now();
   DateTime _returnDate = DateTime.now().add(const Duration(days: 2));
+  final _paymentService = const PaymentService();
+  bool _isPaying = false;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final bookingPreview = Booking(
@@ -80,15 +84,28 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(child: _SpecTile(icon: Icons.event_seat_outlined, label: l10n.seats, value: '${widget.car.seats}')),
+              Expanded(
+                  child: _SpecTile(
+                      icon: Icons.event_seat_outlined,
+                      label: l10n.seats,
+                      value: '${widget.car.seats}')),
               const SizedBox(width: 10),
-              Expanded(child: _SpecTile(icon: Icons.settings_outlined, label: l10n.gearbox, value: widget.car.transmission)),
+              Expanded(
+                  child: _SpecTile(
+                      icon: Icons.settings_outlined,
+                      label: l10n.gearbox,
+                      value: widget.car.transmission)),
               const SizedBox(width: 10),
-              Expanded(child: _SpecTile(icon: Icons.local_gas_station_outlined, label: l10n.energy, value: widget.car.fuelType)),
+              Expanded(
+                  child: _SpecTile(
+                      icon: Icons.local_gas_station_outlined,
+                      label: l10n.energy,
+                      value: widget.car.fuelType)),
             ],
           ),
           const SizedBox(height: 18),
-          _SectionTitle(title: l10n.clientReviews, trailing: '${widget.car.rating} / 5'),
+          _SectionTitle(
+              title: l10n.clientReviews, trailing: '${widget.car.rating} / 5'),
           const SizedBox(height: 10),
           _ReviewSummary(car: widget.car),
           const SizedBox(height: 18),
@@ -97,10 +114,12 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: widget.car.features.map((f) => Chip(
-              avatar: const Icon(Icons.check_circle_outline, size: 18),
-              label: Text(f),
-            )).toList(),
+            children: widget.car.features
+                .map((f) => Chip(
+                      avatar: const Icon(Icons.check_circle_outline, size: 18),
+                      label: Text(f),
+                    ))
+                .toList(),
           ),
           const SizedBox(height: 20),
           _SectionTitle(title: l10n.yourBooking),
@@ -110,9 +129,15 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
               padding: const EdgeInsets.all(14),
               child: Column(
                 children: [
-                  _DateTile(title: l10n.pickup, date: _pickupDate, onTap: () => _selectDate(isPickup: true)),
+                  _DateTile(
+                      title: l10n.pickup,
+                      date: _pickupDate,
+                      onTap: () => _selectDate(isPickup: true)),
                   const Divider(height: 18),
-                  _DateTile(title: l10n.returnDate, date: _returnDate, onTap: () => _selectDate(isPickup: false)),
+                  _DateTile(
+                      title: l10n.returnDate,
+                      date: _returnDate,
+                      onTap: () => _selectDate(isPickup: false)),
                 ],
               ),
             ),
@@ -136,16 +161,25 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('${bookingPreview.totalPrice} MRU',
-                        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-                    Text('${bookingPreview.totalDays} ${l10n.days(bookingPreview.totalDays)} - ${widget.car.pricePerDay} MRU/j',
+                        style: theme.textTheme.titleLarge
+                            ?.copyWith(fontWeight: FontWeight.w800)),
+                    Text(
+                        '${bookingPreview.totalDays} ${l10n.days(bookingPreview.totalDays)} - ${widget.car.pricePerDay} MRU/j',
                         style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
               FilledButton.icon(
-                onPressed: widget.car.isAvailable ? _confirmBooking : null,
-                icon: const Icon(Icons.lock_outline),
-                label: Text(l10n.confirm),
+                onPressed: widget.car.isAvailable && !_isPaying
+                    ? _confirmBooking
+                    : null,
+                icon: _isPaying
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.lock_outline),
+                label: Text(_isPaying ? 'Paiement...' : l10n.confirm),
               ),
             ],
           ),
@@ -178,23 +212,127 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
   }
 
   Future<void> _confirmBooking() async {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
+    final preview = Booking(
+      id: 'preview',
+      car: widget.car,
+      pickupDate: _pickupDate,
+      returnDate: _returnDate,
+      status: BookingStatus.pending,
+    );
+    final bankiliPhone = await _askBankiliPhone(preview.totalPrice);
+    if (bankiliPhone == null) return;
+
+    setState(() => _isPaying = true);
+    final payment = await _paymentService.payWithBankili(
+      phoneNumber: bankiliPhone,
+      amount: preview.totalPrice,
+    );
+    if (!mounted) return;
+    setState(() => _isPaying = false);
+
+    if (!payment.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(payment.message)),
+      );
+      return;
+    }
+
+    final authToken = context.read<AuthProvider>().token;
     final booking = await context.read<BookingProvider>().addBooking(
           car: widget.car,
           pickupDate: _pickupDate,
           returnDate: _returnDate,
+          paymentMethod: 'Bankili ${payment.reference}',
+          paymentStatus: PaymentStatus.paid,
+          authToken: authToken,
         );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(l10n.bookingConfirmed(booking.id, booking.totalPrice))),
+      SnackBar(
+          content: Text(l10n.bookingConfirmed(booking.id, booking.totalPrice))),
     );
     Navigator.of(context).pop();
   }
 
   void _showShareComingSoon() {
-    final l10n = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(l10n.shareComingSoon)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Le recu partageable est disponible apres reservation.'),
+      ),
+    );
+  }
+
+  Future<String?> _askBankiliPhone(int amount) async {
+    final controller = TextEditingController(text: '+222 ');
+    final result = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            8,
+            20,
+            20 + MediaQuery.of(context).viewInsets.bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Paiement Bankili',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              const Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Chip(
+                    avatar: Icon(Icons.account_balance_wallet_outlined),
+                    label: Text('Bankili'),
+                  ),
+                  Chip(
+                    avatar: Icon(Icons.verified_user_outlined),
+                    label: Text('Validation API'),
+                  ),
+                  Chip(
+                    avatar: Icon(Icons.receipt_long_outlined),
+                    label: Text('Recu'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text('Montant a payer: $amount MRU'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(
+                  labelText: 'Numero Bankili',
+                  prefixIcon: Icon(Icons.phone_android),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => Navigator.of(context).pop(controller.text),
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Payer et reserver'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    controller.dispose();
+    return result;
   }
 }
 
@@ -212,18 +350,21 @@ class _CarHeroImage extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(car.imageUrl, fit: BoxFit.cover,
+            Image.network(car.imageUrl,
+                fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => Container(
                     color: colorScheme.surfaceContainerHighest,
                     child: const Icon(Icons.directions_car, size: 72))),
             Positioned(
-              left: 12, bottom: 12,
+              left: 12,
+              bottom: 12,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                     color: colorScheme.surface.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(8)),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.star, size: 18, color: colorScheme.primary),
                     const SizedBox(width: 6),
@@ -245,23 +386,31 @@ class _AvailabilityBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final bg = isAvailable ? colorScheme.primaryContainer : colorScheme.errorContainer;
-    final fg = isAvailable ? colorScheme.onPrimaryContainer : colorScheme.onErrorContainer;
+    final bg =
+        isAvailable ? colorScheme.primaryContainer : colorScheme.errorContainer;
+    final fg = isAvailable
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onErrorContainer;
     return DecoratedBox(
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Text(isAvailable ? l10n.available : l10n.unavailable,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(color: fg, fontWeight: FontWeight.w700)),
+            style: Theme.of(context)
+                .textTheme
+                .labelLarge
+                ?.copyWith(color: fg, fontWeight: FontWeight.w700)),
       ),
     );
   }
 }
 
 class _SpecTile extends StatelessWidget {
-  const _SpecTile({required this.icon, required this.label, required this.value});
+  const _SpecTile(
+      {required this.icon, required this.label, required this.value});
   final IconData icon;
   final String label;
   final String value;
@@ -276,10 +425,15 @@ class _SpecTile extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 22),
           const SizedBox(height: 10),
-          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+          Text(value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall),
         ]),
       ),
@@ -295,9 +449,14 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(children: [
-      Expanded(child: Text(title,
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
-      if (trailing != null) Text(trailing!, style: Theme.of(context).textTheme.labelLarge),
+      Expanded(
+          child: Text(title,
+              style: Theme.of(context)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800))),
+      if (trailing != null)
+        Text(trailing!, style: Theme.of(context).textTheme.labelLarge),
     ]);
   }
 }
@@ -308,7 +467,7 @@ class _ReviewSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return Card(
       color: theme.colorScheme.surfaceContainerLow,
@@ -317,8 +476,9 @@ class _ReviewSummary extends StatelessWidget {
         child: Row(children: [
           Icon(Icons.star, color: theme.colorScheme.primary),
           const SizedBox(width: 10),
-          Expanded(child: Text(l10n.verifiedReviews(car.reviewCount),
-              style: theme.textTheme.bodyMedium)),
+          Expanded(
+              child: Text(l10n.verifiedReviews(car.reviewCount),
+                  style: theme.textTheme.bodyMedium)),
         ]),
       ),
     );
@@ -331,18 +491,23 @@ class _PriceBreakdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     return Card(
       color: theme.colorScheme.surfaceContainerLow,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(children: [
-          _PriceRow(label: '${booking.car.pricePerDay} MRU x ${booking.totalDays} j', value: '${booking.totalPrice} MRU'),
+          _PriceRow(
+              label: '${booking.car.pricePerDay} MRU x ${booking.totalDays} j',
+              value: '${booking.totalPrice} MRU'),
           const SizedBox(height: 10),
           _PriceRow(label: l10n.serviceFeesIncluded, value: l10n.included),
           const Divider(height: 24),
-          _PriceRow(label: l10n.totalToPay, value: '${booking.totalPrice} MRU', isTotal: true),
+          _PriceRow(
+              label: l10n.totalToPay,
+              value: '${booking.totalPrice} MRU',
+              isTotal: true),
         ]),
       ),
     );
@@ -350,7 +515,8 @@ class _PriceBreakdown extends StatelessWidget {
 }
 
 class _PriceRow extends StatelessWidget {
-  const _PriceRow({required this.label, required this.value, this.isTotal = false});
+  const _PriceRow(
+      {required this.label, required this.value, this.isTotal = false});
   final String label;
   final String value;
   final bool isTotal;
@@ -358,7 +524,10 @@ class _PriceRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textStyle = isTotal
-        ? Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)
+        ? Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontWeight: FontWeight.w800)
         : Theme.of(context).textTheme.bodyMedium;
     return Row(children: [
       Expanded(child: Text(label, style: textStyle)),
@@ -368,7 +537,8 @@ class _PriceRow extends StatelessWidget {
 }
 
 class _DateTile extends StatelessWidget {
-  const _DateTile({required this.title, required this.date, required this.onTap});
+  const _DateTile(
+      {required this.title, required this.date, required this.onTap});
   final String title;
   final DateTime date;
   final VoidCallback onTap;
@@ -383,12 +553,18 @@ class _DateTile extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.calendar_today_outlined),
           const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title),
-            const SizedBox(height: 2),
-            Text('${date.day}/${date.month}/${date.year}',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-          ])),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title),
+                const SizedBox(height: 2),
+                Text('${date.day}/${date.month}/${date.year}',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              ])),
           const Icon(Icons.chevron_right),
         ]),
       ),

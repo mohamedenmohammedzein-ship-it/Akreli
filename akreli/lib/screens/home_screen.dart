@@ -4,21 +4,21 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/car.dart';
 import '../models/user_profile.dart';
+import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/car_provider.dart';
-import '../providers/locale_provider.dart';
-import '../services/user_service.dart';
+import '../providers/favorites_provider.dart';
+import '../providers/theme_provider.dart';
 import '../widgets/car_card.dart';
+import 'admin_screen.dart';
 import 'car_details_screen.dart';
 import 'bookings_screen.dart';
+import 'favorites_screen.dart';
+import 'profile_screen.dart';
+import 'stats_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    this.userService = const UserService(),
-  });
-
-  final UserService userService;
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -27,7 +27,10 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _searchController = TextEditingController();
   CarCategory? _selectedCategory;
-  int _maxPrice = 3500;
+  int _maxPrice = 5500;
+  String? _selectedLocation;
+  bool _showUnavailable = false;
+  bool _didShowReminder = false;
 
   @override
   void dispose() {
@@ -37,21 +40,102 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final user = widget.userService.getCurrentUser();
+    final l10n = AppLocalizations.of(context);
+    final user = context.watch<AuthProvider>().user;
+    final authToken = context.watch<AuthProvider>().token;
     final carProvider = context.watch<CarProvider>();
-    final bookingCount = context.watch<BookingProvider>().bookings.length;
+    final bookingProvider = context.watch<BookingProvider>();
+    final bookingCount = bookingProvider.bookings.length;
+    final favCount = context.watch<FavoritesProvider>().favoriteIds.length;
+    final isDark = context.watch<ThemeProvider>().isDark;
+
+    if (!_didShowReminder && bookingProvider.dueReminders.isNotEmpty) {
+      _didShowReminder = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final reminder = bookingProvider.dueReminders.first;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(bookingProvider.reminderMessage(reminder))),
+        );
+      });
+    }
 
     final cars = carProvider.searchCars(
       query: _searchController.text,
       category: _selectedCategory,
       maxPrice: _maxPrice,
+      location: _selectedLocation,
+      showUnavailable: _showUnavailable,
     );
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.appTitle),
         actions: [
+          IconButton(
+            tooltip: isDark ? 'Mode clair' : 'Mode sombre',
+            onPressed: () => context.read<ThemeProvider>().toggle(),
+            icon: Icon(
+                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+          ),
+          IconButton(
+            tooltip: 'Synchroniser',
+            onPressed: () async {
+              await context.read<BookingProvider>().syncWithRemote(authToken);
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Synchronisation terminée.')),
+              );
+            },
+            icon: const Icon(Icons.cloud_sync_outlined),
+          ),
+          IconButton(
+            tooltip: 'Statistiques',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const StatsScreen()),
+            ),
+            icon: const Icon(Icons.bar_chart_outlined),
+          ),
+          IconButton(
+            tooltip: 'Administration',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AdminScreen()),
+            ),
+            icon: const Icon(Icons.admin_panel_settings_outlined),
+          ),
+          // Favorites badge
+          Stack(
+            children: [
+              IconButton(
+                tooltip: 'Mes favoris',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                      builder: (_) => const FavoritesScreen()),
+                ),
+                icon: const Icon(Icons.favorite_border_outlined),
+              ),
+              if (favCount > 0)
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      color: Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Text(
+                        '$favCount',
+                        style:
+                            const TextStyle(color: Colors.white, fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          // Bookings badge
           Stack(
             children: [
               IconButton(
@@ -75,8 +159,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       padding: const EdgeInsets.all(4),
                       child: Text(
                         '$bookingCount',
-                        style: const TextStyle(
-                            color: Colors.white, fontSize: 10),
+                        style:
+                            const TextStyle(color: Colors.white, fontSize: 10),
                       ),
                     ),
                   ),
@@ -85,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           IconButton(
             tooltip: l10n.account,
-            onPressed: () => _showProfile(user),
+            onPressed: user == null ? null : () => _openProfile(user),
             icon: const Icon(Icons.person_outline),
           ),
         ],
@@ -107,33 +191,58 @@ class _HomeScreenState extends State<HomeScreen> {
               style: Theme.of(context).textTheme.bodyLarge,
             ),
             const SizedBox(height: 18),
+            // Search
             TextField(
               controller: _searchController,
               decoration: InputDecoration(
                 labelText: l10n.searchHint,
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() {});
+                        },
+                      )
+                    : null,
                 border: const OutlineInputBorder(),
               ),
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 14),
+            // Category filter
             _CategoryFilter(
               selectedCategory: _selectedCategory,
               onChanged: (category) {
                 setState(() => _selectedCategory = category);
               },
             ),
+            const SizedBox(height: 12),
+            // Location filter
+            _LocationFilter(
+              locations: carProvider.locations,
+              selectedLocation: _selectedLocation,
+              onChanged: (loc) => setState(() => _selectedLocation = loc),
+            ),
             const SizedBox(height: 8),
             Text(l10n.maxBudget(_maxPrice)),
             Slider(
               value: _maxPrice.toDouble(),
               min: 800,
-              max: 4000,
-              divisions: 16,
+              max: 6000,
+              divisions: 26,
               label: '$_maxPrice MRU',
               onChanged: (value) {
                 setState(() => _maxPrice = value.round());
               },
+            ),
+            // Show unavailable toggle
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Afficher les voitures indisponibles'),
+              value: _showUnavailable,
+              onChanged: (val) => setState(() => _showUnavailable = val),
             ),
             const SizedBox(height: 8),
             Row(
@@ -191,54 +300,50 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showProfile(UserProfile user) {
-    final l10n = AppLocalizations.of(context)!;
-    final localeProvider = context.read<LocaleProvider>();
+  void _openProfile(UserProfile user) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(user: user),
+      ),
+    );
+  }
+}
 
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.account,
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person),
-                title: Text(user.fullName),
-                subtitle: Text(user.email),
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.phone),
-                title: Text(user.phoneNumber),
-                subtitle: Text(l10n.historyComingSoon),
-              ),
-              const Divider(),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.language),
-                title: Text(l10n.language),
-                trailing: SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'fr', label: Text('FR')),
-                    ButtonSegment(value: 'ar', label: Text('AR')),
-                  ],
-                  selected: {localeProvider.locale.languageCode},
-                  onSelectionChanged: (set) =>
-                      localeProvider.setLocale(Locale(set.first)),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+class _LocationFilter extends StatelessWidget {
+  const _LocationFilter({
+    required this.locations,
+    required this.selectedLocation,
+    required this.onChanged,
+  });
+
+  final List<String> locations;
+  final String? selectedLocation;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Zone de retrait', style: Theme.of(context).textTheme.labelLarge),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('Toutes zones'),
+              selected: selectedLocation == null,
+              onSelected: (_) => onChanged(null),
+            ),
+            ...locations.map((loc) => ChoiceChip(
+                  label: Text(loc),
+                  selected: selectedLocation == loc,
+                  onSelected: (_) => onChanged(loc),
+                )),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -254,7 +359,7 @@ class _CategoryFilter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    final l10n = AppLocalizations.of(context);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
