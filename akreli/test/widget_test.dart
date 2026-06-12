@@ -1,30 +1,28 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:akreli/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('Akreli home displays search and available cars', (tester) async {
+    await tester.pumpWidget(const AkreliApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Akreli'), findsOneWidget);
+    expect(find.text('Reservez votre voiture'), findsOneWidget);
+    expect(find.text('Localisation, marque ou modele'), findsOneWidget);
+    expect(find.text('3 voitures disponibles'), findsOneWidget);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
+  testWidgets('Search filters cars by model', (tester) async {
+    await tester.pumpWidget(const AkreliApp());
+
+    await tester.enterText(
+      find.byType(EditableText),
+      'Tesla',
+    );
     await tester.pump();
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('1 voitures disponibles'), findsOneWidget);
+    expect(find.text('Tesla Model 3'), findsOneWidget);
   });
 }
