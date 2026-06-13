@@ -153,7 +153,7 @@ Mot de passe: 123456
 Un fichier de presentation est disponible ici:
 
 ```text
-PRESENTATION_JURY.md
+PRESENTATION_.md
 ```
 
 Il contient le pitch, la demonstration conseillee, l'architecture technique et les questions probables pour une soutenance.

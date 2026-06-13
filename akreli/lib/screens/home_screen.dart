@@ -3,13 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/car.dart';
-import '../models/user_profile.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../providers/car_provider.dart';
 import '../providers/favorites_provider.dart';
-import '../providers/theme_provider.dart';
 import '../widgets/car_card.dart';
+import '../widgets/icon_placeholder.dart';
 import 'admin_screen.dart';
 import 'car_details_screen.dart';
 import 'bookings_screen.dart';
@@ -31,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _selectedLocation;
   bool _showUnavailable = false;
   bool _didShowReminder = false;
+  int _navIndex = 0;
 
   @override
   void dispose() {
@@ -47,7 +47,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final bookingProvider = context.watch<BookingProvider>();
     final bookingCount = bookingProvider.bookings.length;
     final favCount = context.watch<FavoritesProvider>().favoriteIds.length;
-    final isDark = context.watch<ThemeProvider>().isDark;
 
     if (!_didShowReminder && bookingProvider.dueReminders.isNotEmpty) {
       _didShowReminder = true;
@@ -55,7 +54,17 @@ class _HomeScreenState extends State<HomeScreen> {
         final reminder = bookingProvider.dueReminders.first;
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(bookingProvider.reminderMessage(reminder))),
+          SnackBar(
+            content: Text(
+              l10n.reminderMessage(
+                reminder.car.brand,
+                reminder.car.name,
+                reminder.pickupDate.day,
+                reminder.pickupDate.month,
+                reminder.pickupDate.year,
+              ),
+            ),
+          ),
         );
       });
     }
@@ -70,225 +79,224 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.appTitle),
-        actions: [
-          IconButton(
-            tooltip: isDark ? 'Mode clair' : 'Mode sombre',
-            onPressed: () => context.read<ThemeProvider>().toggle(),
-            icon: Icon(
-                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+        title: Text(_appBarTitle(l10n)),
+        actions: _navIndex == 0
+            ? [
+                IconButton(
+                  tooltip: l10n.statsTooltip,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const StatsScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.bar_chart_outlined),
+                ),
+                IconButton(
+                  tooltip: l10n.syncTooltip,
+                  onPressed: () async {
+                    await context
+                        .read<BookingProvider>()
+                        .syncWithRemote(authToken);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.syncComplete)),
+                    );
+                  },
+                  icon: const Icon(Icons.cloud_sync_outlined),
+                ),
+              ]
+            : null,
+      ),
+      body: IndexedStack(
+        index: _navIndex,
+        children: [
+          RefreshIndicator(
+            onRefresh: carProvider.refresh,
+            child: _buildHomeBody(context, l10n, cars, carProvider),
           ),
-          IconButton(
-            tooltip: 'Synchroniser',
-            onPressed: () async {
-              await context.read<BookingProvider>().syncWithRemote(authToken);
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Synchronisation terminée.')),
-              );
-            },
-            icon: const Icon(Icons.cloud_sync_outlined),
+          const FavoritesScreen(embedded: true),
+          const BookingsScreen(embedded: true),
+          const AdminScreen(embedded: true),
+          if (user != null)
+            ProfileScreen(user: user, embedded: true)
+          else
+            Center(child: Text(l10n.loginToSeeProfile)),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _navIndex,
+        onDestinationSelected: (index) => setState(() => _navIndex = index),
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home),
+            label: l10n.navHome,
           ),
-          IconButton(
-            tooltip: 'Statistiques',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const StatsScreen()),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: favCount > 0,
+              label: Text('$favCount'),
+              child: const Icon(Icons.favorite_border_outlined),
             ),
-            icon: const Icon(Icons.bar_chart_outlined),
-          ),
-          IconButton(
-            tooltip: 'Administration',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const AdminScreen()),
+            selectedIcon: Badge(
+              isLabelVisible: favCount > 0,
+              label: Text('$favCount'),
+              child: const Icon(Icons.favorite),
             ),
+            label: l10n.navFavorites,
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: bookingCount > 0,
+              label: Text('$bookingCount'),
+              child: const Icon(Icons.bookmark_border_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: bookingCount > 0,
+              label: Text('$bookingCount'),
+              child: const Icon(Icons.bookmark),
+            ),
+            label: l10n.navBookings,
+          ),
+          NavigationDestination(
             icon: const Icon(Icons.admin_panel_settings_outlined),
+            selectedIcon: const Icon(Icons.admin_panel_settings),
+            label: l10n.navAdmin,
           ),
-          // Favorites badge
-          Stack(
-            children: [
-              IconButton(
-                tooltip: 'Mes favoris',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                      builder: (_) => const FavoritesScreen()),
-                ),
-                icon: const Icon(Icons.favorite_border_outlined),
-              ),
-              if (favCount > 0)
-                Positioned(
-                  right: 6,
-                  top: 6,
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Text(
-                        '$favCount',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 10),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          // Bookings badge
-          Stack(
-            children: [
-              IconButton(
-                tooltip: l10n.myBookings,
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                      builder: (_) => const BookingsScreen()),
-                ),
-                icon: const Icon(Icons.bookmark_border_outlined),
-              ),
-              if (bookingCount > 0)
-                Positioned(
-                  right: 6,
-                  top: 6,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.error,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Text(
-                        '$bookingCount',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 10),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          IconButton(
-            tooltip: l10n.account,
-            onPressed: user == null ? null : () => _openProfile(user),
+          NavigationDestination(
             icon: const Icon(Icons.person_outline),
+            selectedIcon: const Icon(Icons.person),
+            label: l10n.navProfile,
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: carProvider.refresh,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+    );
+  }
+
+  String _appBarTitle(AppLocalizations l10n) {
+    return switch (_navIndex) {
+      0 => l10n.appTitle,
+      1 => l10n.myFavorites,
+      2 => l10n.myBookings,
+      3 => l10n.administration,
+      _ => l10n.account,
+    };
+  }
+
+  Widget _buildHomeBody(
+    BuildContext context,
+    AppLocalizations l10n,
+    List<Car> cars,
+    CarProvider carProvider,
+  ) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          l10n.homeTitle,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          l10n.homeSubtitle,
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+        const SizedBox(height: 18),
+        TextField(
+          controller: _searchController,
+          decoration: InputDecoration(
+            labelText: l10n.searchHint,
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _searchController.text.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() {});
+                    },
+                  )
+                : null,
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 14),
+        _CategoryFilter(
+          selectedCategory: _selectedCategory,
+          onChanged: (category) {
+            setState(() => _selectedCategory = category);
+          },
+        ),
+        const SizedBox(height: 12),
+        _LocationFilter(
+          l10n: l10n,
+          locations: carProvider.locations,
+          selectedLocation: _selectedLocation,
+          onChanged: (loc) => setState(() => _selectedLocation = loc),
+        ),
+        const SizedBox(height: 8),
+        Text(l10n.maxBudget(_maxPrice)),
+        Slider(
+          value: _maxPrice.toDouble(),
+          min: 800,
+          max: 6000,
+          divisions: 26,
+          label: '$_maxPrice MRU',
+          onChanged: (value) {
+            setState(() => _maxPrice = value.round());
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.showUnavailable),
+          value: _showUnavailable,
+          onChanged: (val) => setState(() => _showUnavailable = val),
+        ),
+        const SizedBox(height: 8),
+        Row(
           children: [
-            Text(
-              l10n.homeTitle,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.homeSubtitle,
-              style: Theme.of(context).textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 18),
-            // Search
-            TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                labelText: l10n.searchHint,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {});
-                        },
-                      )
-                    : null,
-                border: const OutlineInputBorder(),
+            Expanded(
+              child: _MetricTile(
+                icon: Icons.verified_user_outlined,
+                label: l10n.securePayment,
+                value: '24/7',
               ),
-              onChanged: (_) => setState(() {}),
             ),
-            const SizedBox(height: 14),
-            // Category filter
-            _CategoryFilter(
-              selectedCategory: _selectedCategory,
-              onChanged: (category) {
-                setState(() => _selectedCategory = category);
-              },
-            ),
-            const SizedBox(height: 12),
-            // Location filter
-            _LocationFilter(
-              locations: carProvider.locations,
-              selectedLocation: _selectedLocation,
-              onChanged: (loc) => setState(() => _selectedLocation = loc),
-            ),
-            const SizedBox(height: 8),
-            Text(l10n.maxBudget(_maxPrice)),
-            Slider(
-              value: _maxPrice.toDouble(),
-              min: 800,
-              max: 6000,
-              divisions: 26,
-              label: '$_maxPrice MRU',
-              onChanged: (value) {
-                setState(() => _maxPrice = value.round());
-              },
-            ),
-            // Show unavailable toggle
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Afficher les voitures indisponibles'),
-              value: _showUnavailable,
-              onChanged: (val) => setState(() => _showUnavailable = val),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _MetricTile(
-                    icon: Icons.verified_user_outlined,
-                    label: l10n.securePayment,
-                    value: '24/7',
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _MetricTile(
-                    icon: Icons.star_border,
-                    label: l10n.customerReviews,
-                    value: '4.8',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            if (carProvider.isLoading)
-              const Center(child: CircularProgressIndicator())
-            else ...[
-              Text(
-                l10n.carsAvailable(cars.length),
-                style: Theme.of(context).textTheme.titleMedium,
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricTile(
+                icon: Icons.star_border,
+                label: l10n.customerReviews,
+                value: '4.8',
               ),
-              const SizedBox(height: 12),
-              if (cars.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: Text(l10n.noCarsFound)),
-                )
-              else
-                ...cars.map(
-                  (car) => CarCard(
-                    car: car,
-                    onReserve: () => _openCarDetails(car),
-                  ),
-                ),
-            ],
+            ),
           ],
         ),
-      ),
+        const SizedBox(height: 18),
+        if (carProvider.isLoading)
+          const Center(child: CircularProgressIndicator())
+        else ...[
+          Text(
+            l10n.carsAvailable(cars.length),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 12),
+          if (cars.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 32),
+              child: Center(child: Text(l10n.noCarsFound)),
+            )
+          else
+            ...cars.map(
+              (car) => CarCard(
+                car: car,
+                onReserve: () => _openCarDetails(car),
+              ),
+            ),
+        ],
+      ],
     );
   }
 
@@ -299,23 +307,17 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  void _openProfile(UserProfile user) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ProfileScreen(user: user),
-      ),
-    );
-  }
 }
 
 class _LocationFilter extends StatelessWidget {
   const _LocationFilter({
+    required this.l10n,
     required this.locations,
     required this.selectedLocation,
     required this.onChanged,
   });
 
+  final AppLocalizations l10n;
   final List<String> locations;
   final String? selectedLocation;
   final ValueChanged<String?> onChanged;
@@ -325,14 +327,14 @@ class _LocationFilter extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Zone de retrait', style: Theme.of(context).textTheme.labelLarge),
+        Text(l10n.pickupZone, style: Theme.of(context).textTheme.labelLarge),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
             ChoiceChip(
-              label: const Text('Toutes zones'),
+              label: Text(l10n.allZones),
               selected: selectedLocation == null,
               onSelected: (_) => onChanged(null),
             ),
@@ -409,13 +411,19 @@ class _MetricTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon),
+            IconPlaceholder(
+              icon: icon,
+              label: label,
+              compact: true,
+              iconSize: 28,
+            ),
             const SizedBox(height: 10),
-            Text(value,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    )),
-            Text(label),
+            Text(
+              value,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
           ],
         ),
       ),

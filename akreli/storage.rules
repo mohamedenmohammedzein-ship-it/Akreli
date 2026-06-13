@@ -1,0 +1,11 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /cars/{fileName} {
+      allow read: if true;
+      // Dev: open writes until Firebase Auth admin roles are wired.
+      allow write: if true;
+    }
+  }
+}

@@ -7,6 +7,8 @@ import '../models/car.dart';
 import '../providers/auth_provider.dart';
 import '../providers/booking_provider.dart';
 import '../services/payment_service.dart';
+import '../widgets/car_image.dart';
+import '../widgets/icon_placeholder.dart';
 
 class CarDetailsScreen extends StatefulWidget {
   const CarDetailsScreen({super.key, required this.car});
@@ -179,7 +181,7 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.lock_outline),
-                label: Text(_isPaying ? 'Paiement...' : l10n.confirm),
+                label: Text(_isPaying ? l10n.paying : l10n.confirm),
               ),
             ],
           ),
@@ -233,7 +235,7 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
 
     if (!payment.isSuccess) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(payment.message)),
+        SnackBar(content: Text(l10n.invalidBankiliNumber)),
       );
       return;
     }
@@ -256,14 +258,14 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
   }
 
   void _showShareComingSoon() {
+    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Le recu partageable est disponible apres reservation.'),
-      ),
+      SnackBar(content: Text(l10n.shareReceiptAfterBooking)),
     );
   }
 
   Future<String?> _askBankiliPhone(int amount) async {
+    final l10n = AppLocalizations.of(context);
     final controller = TextEditingController(text: '+222 ');
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -281,40 +283,52 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Paiement Bankili',
+                l10n.bankiliPayment,
                 style: Theme.of(context)
                     .textTheme
                     .titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 12),
-              const Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: [
-                  Chip(
-                    avatar: Icon(Icons.account_balance_wallet_outlined),
-                    label: Text('Bankili'),
+                  Expanded(
+                    child: IconPlaceholder(
+                      icon: Icons.account_balance_wallet_outlined,
+                      label: l10n.bankili,
+                      compact: true,
+                      iconSize: 28,
+                    ),
                   ),
-                  Chip(
-                    avatar: Icon(Icons.verified_user_outlined),
-                    label: Text('Validation API'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: IconPlaceholder(
+                      icon: Icons.verified_user_outlined,
+                      label: l10n.apiValidation,
+                      compact: true,
+                      iconSize: 28,
+                    ),
                   ),
-                  Chip(
-                    avatar: Icon(Icons.receipt_long_outlined),
-                    label: Text('Recu'),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: IconPlaceholder(
+                      icon: Icons.receipt_long_outlined,
+                      label: l10n.receipt,
+                      compact: true,
+                      iconSize: 28,
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 14),
-              Text('Montant a payer: $amount MRU'),
+              Text(l10n.amountToPay(amount)),
               const SizedBox(height: 12),
               TextField(
                 controller: controller,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Numero Bankili',
-                  prefixIcon: Icon(Icons.phone_android),
+                decoration: InputDecoration(
+                  labelText: l10n.bankiliNumber,
+                  prefixIcon: const Icon(Icons.phone_android),
                 ),
               ),
               const SizedBox(height: 16),
@@ -323,7 +337,7 @@ class _CarDetailsScreenState extends State<CarDetailsScreen> {
                 child: FilledButton.icon(
                   onPressed: () => Navigator.of(context).pop(controller.text),
                   icon: const Icon(Icons.lock_outline),
-                  label: const Text('Payer et reserver'),
+                  label: Text(l10n.payAndBook),
                 ),
               ),
             ],
@@ -350,11 +364,11 @@ class _CarHeroImage extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.network(car.imageUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Container(
-                    color: colorScheme.surfaceContainerHighest,
-                    child: const Icon(Icons.directions_car, size: 72))),
+            CarImage(
+              imageUrl: car.imageUrl,
+              placeholderLabel: '${car.brand} ${car.name}',
+              iconSize: 72,
+            ),
             Positioned(
               left: 12,
               bottom: 12,
@@ -499,7 +513,8 @@ class _PriceBreakdown extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(children: [
           _PriceRow(
-              label: '${booking.car.pricePerDay} MRU x ${booking.totalDays} j',
+              label: l10n.priceTimesDays(
+                  booking.car.pricePerDay, booking.totalDays),
               value: '${booking.totalPrice} MRU'),
           const SizedBox(height: 10),
           _PriceRow(label: l10n.serviceFeesIncluded, value: l10n.included),

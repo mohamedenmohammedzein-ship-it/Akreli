@@ -10,8 +10,9 @@ class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
 
   static const _databaseName = 'akreli.db';
-  static const _databaseVersion = 2;
+  static const _databaseVersion = 4;
   static const _bookingsTable = 'bookings';
+  static const _carsTable = 'cars';
 
   Database? _database;
 
@@ -37,10 +38,72 @@ class DatabaseService {
           await _addColumn(db, 'reminderDate TEXT');
           await _addColumn(db, 'syncedAt TEXT');
         }
+        if (oldVersion < 3) {
+          await _createCarsTable(db);
+        }
+        if (oldVersion < 4) {
+          await db.delete(_carsTable);
+        }
       },
     );
 
     return _database!;
+  }
+
+  Future<List<Car>> getCars() async {
+    final db = await database;
+    final rows = await db.query(
+      _carsTable,
+      orderBy: 'brand ASC, name ASC',
+    );
+
+    return rows.map(_carFromRow).toList();
+  }
+
+  Future<void> insertCar(Car car) async {
+    final db = await database;
+    await db.insert(
+      _carsTable,
+      _carToRow(car),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> updateCar(Car car) async {
+    final db = await database;
+    await db.update(
+      _carsTable,
+      _carToRow(car),
+      where: 'id = ?',
+      whereArgs: [car.id],
+    );
+  }
+
+  Future<void> seedCars(List<Car> cars) async {
+    final db = await database;
+    final batch = db.batch();
+    for (final car in cars) {
+      batch.insert(
+        _carsTable,
+        _carToRow(car),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+    await batch.commit(noResult: true);
+  }
+
+  Future<void> replaceCars(List<Car> cars) async {
+    final db = await database;
+    final batch = db.batch();
+    batch.delete(_carsTable);
+    for (final car in cars) {
+      batch.insert(
+        _carsTable,
+        _carToRow(car),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+    await batch.commit(noResult: true);
   }
 
   Future<List<Booking>> getBookings() async {
@@ -79,6 +142,7 @@ class DatabaseService {
   }
 
   Future<void> _createTables(Database db) async {
+    await _createCarsTable(db);
     await db.execute('''
       CREATE TABLE $_bookingsTable (
         id TEXT PRIMARY KEY,
@@ -109,8 +173,72 @@ class DatabaseService {
     ''');
   }
 
+  Future<void> _createCarsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $_carsTable (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        brand TEXT NOT NULL,
+        category TEXT NOT NULL,
+        location TEXT NOT NULL,
+        pricePerDay INTEGER NOT NULL,
+        rating REAL NOT NULL,
+        reviewCount INTEGER NOT NULL,
+        seats INTEGER NOT NULL,
+        transmission TEXT NOT NULL,
+        fuelType TEXT NOT NULL,
+        imageUrl TEXT NOT NULL,
+        isAvailable INTEGER NOT NULL,
+        features TEXT NOT NULL
+      )
+    ''');
+  }
+
   Future<void> _addColumn(Database db, String definition) async {
     await db.execute('ALTER TABLE $_bookingsTable ADD COLUMN $definition');
+  }
+
+  Map<String, Object?> _carToRow(Car car) {
+    return {
+      'id': car.id,
+      'name': car.name,
+      'brand': car.brand,
+      'category': car.category.name,
+      'location': car.location,
+      'pricePerDay': car.pricePerDay,
+      'rating': car.rating,
+      'reviewCount': car.reviewCount,
+      'seats': car.seats,
+      'transmission': car.transmission,
+      'fuelType': car.fuelType,
+      'imageUrl': car.imageUrl,
+      'isAvailable': car.isAvailable ? 1 : 0,
+      'features': car.features.join('|'),
+    };
+  }
+
+  Car _carFromRow(Map<String, Object?> row) {
+    return Car(
+      id: row['id']! as String,
+      name: row['name']! as String,
+      brand: row['brand']! as String,
+      category: CarCategory.values.firstWhere(
+        (category) => category.name == row['category'],
+      ),
+      location: row['location']! as String,
+      pricePerDay: row['pricePerDay']! as int,
+      rating: (row['rating']! as num).toDouble(),
+      reviewCount: row['reviewCount']! as int,
+      seats: row['seats']! as int,
+      transmission: row['transmission']! as String,
+      fuelType: row['fuelType']! as String,
+      imageUrl: row['imageUrl']! as String,
+      isAvailable: row['isAvailable'] == 1,
+      features: (row['features']! as String)
+          .split('|')
+          .where((feature) => feature.isNotEmpty)
+          .toList(),
+    );
   }
 
   Map<String, Object?> _bookingToRow(Booking booking) {

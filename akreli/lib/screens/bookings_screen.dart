@@ -6,24 +6,30 @@ import '../models/booking.dart';
 import '../providers/booking_provider.dart';
 
 class BookingsScreen extends StatelessWidget {
-  const BookingsScreen({super.key});
+  const BookingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final bookings = context.watch<BookingProvider>().bookings;
 
+    final body = bookings.isEmpty
+        ? Center(child: Text(l10n.noBookings))
+        : ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: bookings.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
+            itemBuilder: (context, index) =>
+                _BookingCard(booking: bookings[index]),
+          );
+
+    if (embedded) return body;
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.myBookings)),
-      body: bookings.isEmpty
-          ? Center(child: Text(l10n.noBookings))
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: bookings.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, index) =>
-                  _BookingCard(booking: bookings[index]),
-            ),
+      body: body,
     );
   }
 }
@@ -93,7 +99,7 @@ class _BookingCard extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                '${booking.paymentMethod} · ${_paymentLabel(booking.paymentStatus)}',
+                '${booking.paymentMethod} · ${_paymentLabel(l10n, booking.paymentStatus)}',
               ),
             ),
           ]),
@@ -104,7 +110,7 @@ class _BookingCard extends StatelessWidget {
               size: 16,
             ),
             const SizedBox(width: 6),
-            Text(booking.isSynced ? 'Synchronisee API' : 'Locale uniquement'),
+            Text(booking.isSynced ? l10n.syncedApi : l10n.localOnly),
           ]),
           const SizedBox(height: 12),
           Wrap(
@@ -115,7 +121,7 @@ class _BookingCard extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: () => _showReceipt(context),
                 icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                label: const Text('Recu'),
+                label: Text(l10n.receipt),
               ),
               if (booking.status == BookingStatus.confirmed)
                 OutlinedButton.icon(
@@ -123,7 +129,7 @@ class _BookingCard extends StatelessWidget {
                     context.read<BookingProvider>().markCompleted(booking.id);
                   },
                   icon: const Icon(Icons.done_all_outlined, size: 18),
-                  label: const Text('Terminer'),
+                  label: Text(l10n.markComplete),
                 ),
             ],
           ),
@@ -150,38 +156,39 @@ class _BookingCard extends StatelessWidget {
 
   String _fmt(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
-  String _paymentLabel(PaymentStatus status) {
+  String _paymentLabel(AppLocalizations l10n, PaymentStatus status) {
     return switch (status) {
-      PaymentStatus.pending => 'Paiement en attente',
-      PaymentStatus.paid => 'Paiement valide',
-      PaymentStatus.failed => 'Paiement echoue',
+      PaymentStatus.pending => l10n.paymentPending,
+      PaymentStatus.paid => l10n.paymentPaid,
+      PaymentStatus.failed => l10n.paymentFailed,
     };
   }
 
   void _showReceipt(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final receipt = '''
-AKRELI - RECU DE RESERVATION
+${l10n.receiptHeader}
 
-Reference: ${booking.receiptNumber ?? booking.id}
-Vehicule: ${booking.car.brand} ${booking.car.name}
-Periode: ${_fmt(booking.pickupDate)} - ${_fmt(booking.returnDate)}
-Duree: ${booking.totalDays} jours
-Montant: ${booking.totalPrice} MRU
-Paiement: ${booking.paymentMethod}
-Statut: ${_paymentLabel(booking.paymentStatus)}
-Sync API: ${booking.isSynced ? booking.remoteId : 'Non synchronise'}
+${l10n.receiptReference}: ${booking.receiptNumber ?? booking.id}
+${l10n.receiptVehicle}: ${booking.car.brand} ${booking.car.name}
+${l10n.receiptPeriod}: ${_fmt(booking.pickupDate)} - ${_fmt(booking.returnDate)}
+${l10n.receiptDuration}: ${booking.totalDays} ${l10n.days(booking.totalDays)}
+${l10n.receiptAmount}: ${booking.totalPrice} MRU
+${l10n.receiptPayment}: ${booking.paymentMethod}
+${l10n.receiptStatus}: ${_paymentLabel(l10n, booking.paymentStatus)}
+${l10n.receiptSync}: ${booking.isSynced ? booking.remoteId : l10n.notSynced}
 ''';
 
     showDialog<void>(
       context: context,
       builder: (context) {
         return AlertDialog(
-          title: const Text('Recu partageable'),
+          title: Text(l10n.shareableReceipt),
           content: SelectableText(receipt),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Fermer'),
+              child: Text(l10n.close),
             ),
           ],
         );

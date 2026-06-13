@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "869783892503",
+    "project_id": "akreli",
+    "storage_bucket": "akreli.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:869783892503:android:c6e3fcdd34720b8e25e252",
+        "android_client_info": {
+          "package_name": "com.example.akreli"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCNQjMy0bFIC0urN4FzhQJ1NE4A2rqn_ew"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

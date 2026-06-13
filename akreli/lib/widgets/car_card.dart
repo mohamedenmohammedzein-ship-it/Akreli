@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_localizations.dart';
 import '../models/car.dart';
 import '../providers/favorites_provider.dart';
+import 'car_image.dart';
 
 class CarCard extends StatelessWidget {
   const CarCard({super.key, required this.car, required this.onReserve});
@@ -26,13 +27,10 @@ class CarCard extends StatelessWidget {
             children: [
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: Image.network(car.imageUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest,
-                        child: const Icon(Icons.directions_car, size: 64))),
+                child: CarImage(
+                  imageUrl: car.imageUrl,
+                  placeholderLabel: '${car.brand} ${car.name}',
+                ),
               ),
               Positioned(
                 top: 8,
@@ -67,10 +65,10 @@ class CarCard extends StatelessWidget {
                 Positioned.fill(
                   child: Container(
                     color: Colors.black.withValues(alpha: 0.4),
-                    child: const Center(
+                    child: Center(
                       child: Text(
-                        'Indisponible',
-                        style: TextStyle(
+                        l10n.unavailable,
+                        style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 18),
@@ -103,13 +101,13 @@ class CarCard extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('${car.pricePerDay} MRU/j',
+                      Text(l10n.perDay(car.pricePerDay),
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700)),
                       Text(
-                        _categoryLabel(car.category),
+                        _categoryLabel(l10n, car.category),
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
                               color: Theme.of(context).colorScheme.primary,
                             ),
@@ -136,7 +134,7 @@ class CarCard extends StatelessWidget {
                   onPressed: car.isAvailable ? onReserve : null,
                   icon: const Icon(Icons.calendar_month),
                   label:
-                      Text(car.isAvailable ? l10n.reserveNow : 'Indisponible'),
+                      Text(car.isAvailable ? l10n.reserveNow : l10n.unavailable),
                 ),
               ),
             ]),
@@ -146,12 +144,12 @@ class CarCard extends StatelessWidget {
     );
   }
 
-  String _categoryLabel(CarCategory cat) {
+  String _categoryLabel(AppLocalizations l10n, CarCategory cat) {
     return switch (cat) {
-      CarCategory.economy => 'Économique',
-      CarCategory.suv => 'SUV',
-      CarCategory.premium => 'Premium',
-      CarCategory.electric => 'Électrique',
+      CarCategory.economy => l10n.categoryEco,
+      CarCategory.suv => l10n.categorySuv,
+      CarCategory.premium => l10n.categoryPremium,
+      CarCategory.electric => l10n.categoryElectric,
     };
   }
 }

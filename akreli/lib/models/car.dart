@@ -38,6 +38,47 @@ class Car {
   final bool isAvailable;
   final List<String> features;
 
+  Map<String, dynamic> toMap() {
+    return {
+      'name': name,
+      'brand': brand,
+      'category': category.name,
+      'location': location,
+      'pricePerDay': pricePerDay,
+      'rating': rating,
+      'reviewCount': reviewCount,
+      'seats': seats,
+      'transmission': transmission,
+      'fuelType': fuelType,
+      'imageUrl': imageUrl,
+      'isAvailable': isAvailable,
+      'features': features,
+    };
+  }
+
+  factory Car.fromMap(String id, Map<String, dynamic> data) {
+    return Car(
+      id: id,
+      name: data['name'] as String,
+      brand: data['brand'] as String,
+      category: CarCategory.values.firstWhere(
+        (category) => category.name == data['category'],
+      ),
+      location: data['location'] as String,
+      pricePerDay: (data['pricePerDay'] as num).toInt(),
+      rating: (data['rating'] as num).toDouble(),
+      reviewCount: (data['reviewCount'] as num).toInt(),
+      seats: (data['seats'] as num).toInt(),
+      transmission: data['transmission'] as String,
+      fuelType: data['fuelType'] as String,
+      imageUrl: data['imageUrl'] as String,
+      isAvailable: data['isAvailable'] as bool,
+      features: (data['features'] as List<dynamic>)
+          .map((feature) => feature.toString())
+          .toList(),
+    );
+  }
+
   Car copyWith({
     String? id,
     String? name,

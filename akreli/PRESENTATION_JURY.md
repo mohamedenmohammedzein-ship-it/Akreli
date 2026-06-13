@@ -1,4 +1,4 @@
-# Presentation Jury - Akreli
+# Presentation  - Akreli
 
 ## Phrase d'ouverture
 
@@ -256,7 +256,7 @@ final response = await http.post(
 );
 ```
 
-Message a dire au jury:
+Message a dire au :
 
 > Aujourd'hui, l'API est simulee pour la demonstration. Mais l'architecture est deja preparee pour brancher un vrai backend.
 
@@ -272,7 +272,7 @@ Le parcours cible serait:
 - confirmer la reservation seulement si le paiement est valide;
 - gerer les erreurs: numero invalide, solde insuffisant, paiement refuse ou delai expire.
 
-Message a dire au jury:
+Message a dire au :
 
 > Le paiement est isole dans un service dedie. Cela permet de connecter Bankili reel sans modifier toute la logique de reservation.
 
@@ -288,7 +288,7 @@ Cas d'utilisation:
 - rappel de retour du vehicule;
 - notification lorsqu'une voiture devient disponible.
 
-Message a dire au jury:
+Message a dire au :
 
 > Les notifications rendraient l'application plus utile meme lorsque l'utilisateur ne l'a pas ouverte.
 
@@ -308,11 +308,11 @@ flutter build apk --release
 5. Renseigner les informations de confidentialite.
 6. Soumettre l'application pour revision.
 
-Message a dire au jury:
+Message a dire au :
 
 > Le projet est deja structure comme une vraie application Flutter. La prochaine etape serait la configuration release, la signature et la publication.
 
-## Questions probables du jury
+## Questions probables du 
 
 ### Pourquoi avoir choisi Flutter ?
 
